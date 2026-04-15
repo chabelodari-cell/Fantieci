@@ -129,4 +129,4 @@ with tab1:
         if var_name == "theta": vals_str = st.text_input("输入对比角度 (逗号隔开)", "0.0, 30.0, 60.0")
         elif var_name == "ratio": vals_str = st.text_input("输入对比厚度比 (逗号隔开)", "1.0, 4.0, 8.0")
         else: vals_str = st.text_input("输入对比磁场值 (逗号隔开)", "0.0, 1.0, 5.0")
-        var_values = [float(x.strip()) for x in vals_str.split
+        var_values = [float(x.strip()) for x in vals_str.split(",")]
