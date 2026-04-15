@@ -130,3 +130,74 @@ with tab1:
         elif var_name == "ratio": vals_str = st.text_input("输入对比厚度比 (逗号隔开)", "1.0, 4.0, 8.0")
         else: vals_str = st.text_input("输入对比磁场值 (逗号隔开)", "0.0, 1.0, 5.0")
         var_values = [float(x.strip()) for x in vals_str.split(",")]
+        
+    f_min, f_max = st.slider("约化频率扫描范围 (ω/ω_T)", 0.5, 1.5, (0.9, 1.1))
+    
+    if st.button("开始 1D 计算"):
+        with st.spinner('正在进行 5000 级高分辨率采样...'):
+            freqs = np.linspace(f_min, f_max, 5000)
+            fig1 = plt.figure(figsize=(10, 5))
+            for idx, v in enumerate(var_values):
+                r = v if var_name == 'ratio' else fixed_conditions['ratio']
+                t = v if var_name == 'theta' else fixed_conditions['theta']
+                h = v if var_name == 'H_field' else fixed_conditions['H_field']
+                R_list = [sim.calc_tmm(w, r, t, h) for w in freqs]
+                plt.plot(freqs, R_list, label=f'{var_name}={v}', linewidth=1.5)
+            
+            plt.title(f"Reflectance Spectra - Tuning {var_name}")
+            plt.xlabel("Reduced Frequency (ω/ω_T)")
+            plt.ylabel("Reflectance (R)")
+            plt.grid(True, alpha=0.3, linestyle=':')
+            plt.legend()
+            st.pyplot(fig1)
+
+# --- TAB 2: 3D 寻优 ---
+with tab2:
+    st.header("多参数耦合寻优 (3D)")
+    st.info("系统将遍历参数空间，寻找指定频率下的最大反射率点。")
+    
+    col_a, col_b, col_c = st.columns(3)
+    with col_a: fixed_freq = st.number_input("固定约化频率 (ω/ω_T)", value=1.025, format="%.4f")
+    with col_b: r_threshold = st.slider("云图显示阈值 (R > x)", 0.0, 1.0, 0.4)
+    with col_c: grid_res = st.select_slider("扫描精度", options=[10, 16, 20, 24], value=16)
+
+    if st.button("执行 3D 空间寻优"):
+        with st.spinner('正在搜索最佳耦合点...'):
+            H_vals = np.linspace(0.0, 5.0, grid_res)
+            Ratio_vals = np.linspace(0.1, 8.0, grid_res)
+            Theta_vals = np.linspace(0.0, 89.0, grid_res)
+            
+            pts = []
+            best_p = {'H': 0, 'ratio': 0, 'theta': 0, 'R': -1}
+            
+            for h in H_vals:
+                for r in Ratio_vals:
+                    for t in Theta_vals:
+                        R = sim.calc_tmm(fixed_freq, r, t, h)
+                        if R > best_p['R']:
+                            best_p = {'H': h, 'ratio': r, 'theta': t, 'R': R}
+                        if R > r_threshold:
+                            pts.append([t, h, r, R])
+            
+            # 显示寻优结果卡片
+            st.success(f"### 🎯 最佳寻优结果 (R = {best_p['R']*100:.2f}%)")
+            res_c1, res_c2, res_c3 = st.columns(3)
+            res_c1.metric("外加磁场 (H_field)", f"{best_p['H']:.2f} kG")
+            res_c2.metric("厚度比 (d_A/d_B)", f"{best_p['ratio']:.2f}")
+            res_c3.metric("入射角度 (Theta)", f"{best_p['theta']:.2f}°")
+            
+            if pts:
+                pts = np.array(pts)
+                fig2 = plt.figure(figsize=(10, 7))
+                ax = fig2.add_subplot(111, projection='3d')
+                sc = ax.scatter(pts[:,0], pts[:,1], pts[:,2], c=pts[:,3], cmap='jet', alpha=0.6, s=30)
+                plt.colorbar(sc, label='Reflectance', shrink=0.6)
+                ax.set_xlabel('Theta (deg)')
+                ax.set_ylabel('H_field')
+                ax.set_zlabel('Ratio')
+                st.pyplot(fig2)
+            else:
+                st.warning("在此范围内未找到超过阈值的反射点。")
+
+st.markdown("---")
+st.caption("注：图像生成采用 matplotlib 渲染，计算过程可能视机器性能耗时 1-5 秒。")
